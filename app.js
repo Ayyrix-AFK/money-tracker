@@ -177,9 +177,27 @@ function save() {
 }
 if (firstRun) save();
 
+const PERIOD_KEY = 'balance-app:period';
+function loadPeriod() {
+  try {
+    const raw = sessionStorage.getItem(PERIOD_KEY);
+    if (raw) {
+      const p = JSON.parse(raw);
+      if (typeof p.y === 'number' && typeof p.m === 'number') return {y: p.y, m: p.m, allTime: !!p.allTime};
+    }
+  } catch (e) {}
+  return {y: now0.getFullYear(), m: now0.getMonth(), allTime: false};
+}
+function savePeriod() {
+  try { sessionStorage.setItem(PERIOD_KEY, JSON.stringify({y: state.y, m: state.m, allTime: state.allTime})); } catch (e) {}
+}
+const initPeriod = loadPeriod();
+const initParams = new URLSearchParams(location.search);
+const initType = ['all', 'income', 'expense'].includes(initParams.get('type')) ? initParams.get('type') : 'all';
+const initCat = initParams.get('cat') && CAT[initParams.get('cat')] ? initParams.get('cat') : 'all';
 const state = {
-  y: now0.getFullYear(), m: now0.getMonth(), allTime: false,
-  filter: {q:'', type:'all', cat:'all', sort:'date_desc'},
+  y: initPeriod.y, m: initPeriod.m, allTime: initPeriod.allTime,
+  filter: {q:'', type: initType, cat: initCat, sort:'date_desc'},
   donutType: 'expense', selection: new Set(),
   lastType: 'expense', lastAdded: null, drawerId: null, editing: null,
 };
@@ -201,6 +219,7 @@ const balanceVal = $('balanceVal'), balanceSub = $('balanceSub'),
   txList = $('txList'), listHead = $('listHead'), emptyState = $('emptyState'), emptyText = $('emptyText'),
   emptyAdd = $('emptyAdd'), emptyReset = $('emptyReset'), ledgerFoot = $('ledgerFoot'),
   footInfo = $('footInfo'), footSum = $('footSum'), txCount = $('txCount'),
+  recentList = $('recentList'), recentEmpty = $('recentEmpty'),
   drawer = $('drawer'), scrim = $('scrim'),
   txDialog = $('txDialog'), txForm = $('txForm'), dlgTitle = $('dlgTitle'), dlgType = $('dlgType'),
   fAmount = $('fAmount'), fDate = $('fDate'), fNote = $('fNote'), catChips = $('catChips'),
@@ -304,6 +323,7 @@ function roundRectPath(ctx, x, y, w, h, r) {
 }
 
 function renderDonut(anim) {
+  if (!donut.c) return;
   const type = state.donutType, map = new Map();
   scopeTx().forEach(t => {
     if (t.type === type) {
@@ -385,6 +405,10 @@ function updateLegendActive() {
     li.classList.toggle('on', li.dataset.cat === state.filter.cat && state.filter.type === state.donutType));
 }
 function toggleDonutFilter(id) {
+  if (!$('ledger')) {
+    location.href = `transactions.html?cat=${encodeURIComponent(id)}&type=${encodeURIComponent(state.donutType)}`;
+    return;
+  }
   if (state.filter.cat === id && state.filter.type === state.donutType) { state.filter.cat = 'all'; state.filter.type = 'all'; }
   else { state.filter.cat = id; state.filter.type = state.donutType; }
   syncFilterUI(); renderLedger(); renderViews();
@@ -398,6 +422,7 @@ function niceMax(m) {
   return 10 * p;
 }
 function renderBars(anim) {
+  if (!bars.c) return;
   const anchor = state.allTime ? {y: now0.getFullYear(), m: now0.getMonth()} : {y: state.y, m: state.m};
   const months = [];
   for (let i = 5; i >= 0; i--) {
@@ -477,6 +502,7 @@ function showBarsTip(i) {
 }
 
 function drawSpark() {
+  if (!sparkCh.c) return;
   const {ctx, w, h} = fitChart(sparkCh);
   ctx.clearRect(0, 0, w, h);
   const pts = [];
@@ -518,6 +544,7 @@ function drawSpark() {
 }
 
 function renderStats() {
+  if (!balanceVal) return;
   const scope = scopeTx();
   let inc = 0, exp = 0;
   scope.forEach(t => t.type === 'income' ? inc += t.amount : exp += t.amount);
@@ -605,6 +632,7 @@ function rowHTML(t) {
   </div>`;
 }
 function renderLedger() {
+  if (!txList) return;
   const scope = scopeTx(), arr = visibleTx();
   const dateSort = state.filter.sort.startsWith('date');
   const dayNet = new Map();
@@ -662,6 +690,7 @@ const viewActive = v => v.allTime === state.allTime &&
   v.f.type === state.filter.type && v.f.cat === state.filter.cat &&
   v.f.sort === state.filter.sort && (v.f.q || '').trim().toLowerCase() === state.filter.q.trim().toLowerCase();
 function renderViews() {
+  if (!viewsChips) return;
   viewsChips.innerHTML = db.views.map(v =>
     `<button class="view-chip${viewActive(v) ? ' on' : ''}" draggable="true" data-id="${v.id}" title="Применить вид · перетащите для порядка">
       ${I.grip}${esc(v.name)}<span class="v-x" data-del="${v.id}" title="Удалить вид">×</span></button>`).join('');
@@ -674,7 +703,36 @@ function saveView() {
 }
 function hideViewPop() { viewNamePop.hidden = true; viewNameInput.value = ''; }
 
+function renderRecent() {
+  if (!recentList) return;
+  const arr = [...scopeTx()].sort((a, b) =>
+    a.date < b.date ? 1 : a.date > b.date ? -1 : b.createdAt - a.createdAt
+  ).slice(0, 5);
+  if (!arr.length) {
+    recentList.innerHTML = '';
+    recentEmpty.hidden = false;
+    return;
+  }
+  recentEmpty.hidden = true;
+  recentList.innerHTML = arr.map(t => {
+    const c = CAT[t.catId], sign = t.type === 'income' ? '+' : '−';
+    const note = t.note ? esc(t.note) : `<span class="muted">${esc(c.name)}</span>`;
+    const sub = `${dayLabel(t.date)}${t.note ? ' · ' + esc(c.name) : ''}`;
+    const convertedAmt = convert(t.amount, BASE_CURRENCY, appCurrency);
+    return `<div class="tx-row${t.id === state.lastAdded ? ' added' : ''}" data-id="${t.id}">
+      <div class="cat-tile" style="--cat:${c.color};--cat-bg:${hexA(c.color, .15)}">${c.icon}</div>
+      <div class="tx-body">
+        <div class="tx-title">${note}</div>
+        <div class="tx-sub">${sub}</div>
+      </div>
+      <div class="tx-amt ${t.type}">${sign}${fmtMoney(convertedAmt)}</div>
+      <button class="row-edit" title="Редактировать" aria-label="Редактировать">${I.edit}</button>
+    </div>`;
+  }).join('');
+}
+
 function syncFilterUI() {
+  if (!searchInput) return;
   if (searchInput.value !== state.filter.q) searchInput.value = state.filter.q;
   typeSeg.querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.type === state.filter.type));
   catSelect.querySelectorAll('option').forEach(o => {
@@ -685,6 +743,7 @@ function syncFilterUI() {
   sortSelect.value = state.filter.sort;
 }
 function syncPeriodUI() {
+  savePeriod();
   monthName.textContent = `${MONTHS[state.m]} ${state.y}`;
   prevM.disabled = nextM.disabled = state.allTime;
   document.querySelector('.period-bar').classList.toggle('all-time', state.allTime);
@@ -693,7 +752,7 @@ function syncPeriodUI() {
 }
 function renderAll() {
   syncPeriodUI(); syncFilterUI();
-  renderStats(); renderDonut(true); renderBars(true); renderLedger(); renderViews();
+  renderStats(); renderRecent(); renderDonut(true); renderBars(true); renderLedger(); renderViews();
 }
 
 function removeTx(ids) {
@@ -1038,13 +1097,21 @@ currencyGrid.addEventListener('click', e => {
 });
 document.addEventListener('click', e => {
   if (!e.target.closest('#currencyPop') && !e.target.closest('#currencyBtn')) currencyPop.hidden = true;
-  if (!e.target.closest('#viewNamePop') && !e.target.closest('#saveViewBtn')) hideViewPop();
+  if (viewNamePop && !e.target.closest('#viewNamePop') && !e.target.closest('#saveViewBtn')) hideViewPop();
 });
 
 function bind() {
   $('addBtn').addEventListener('click', () => openModal('add'));
-  emptyAdd.addEventListener('click', () => openModal('add'));
-  emptyReset.addEventListener('click', () => {
+  if ($('recentEmptyAdd')) $('recentEmptyAdd').addEventListener('click', () => openModal('add'));
+  if (recentList) recentList.addEventListener('click', e => {
+    const edit = e.target.closest('.row-edit');
+    const row = e.target.closest('.tx-row');
+    if (!row) return;
+    if (edit) { openModal('edit', row.dataset.id); return; }
+    openDrawer(row.dataset.id);
+  });
+  if (emptyAdd) emptyAdd.addEventListener('click', () => openModal('add'));
+  if (emptyReset) emptyReset.addEventListener('click', () => {
     Object.assign(state.filter, {q: '', type: 'all', cat: 'all'});
     syncFilterUI(); renderLedger(); renderViews();
   });
@@ -1088,61 +1155,67 @@ function bind() {
   });
 
   let searchTimer = 0;
-  searchInput.addEventListener('input', () => {
+  if (searchInput) searchInput.addEventListener('input', () => {
     clearTimeout(searchTimer);
     searchTimer = setTimeout(() => { state.filter.q = searchInput.value; renderLedger(); renderViews(); }, 140);
   });
-  typeSeg.addEventListener('click', e => {
+  if (typeSeg) typeSeg.addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     state.filter.type = b.dataset.type;
     if (state.filter.cat !== 'all' && state.filter.type !== 'all' && CAT[state.filter.cat].type !== state.filter.type) state.filter.cat = 'all';
     syncFilterUI(); renderLedger(); renderViews();
   });
-  catSelect.addEventListener('change', () => { state.filter.cat = catSelect.value; renderLedger(); renderViews(); });
-  sortSelect.addEventListener('change', () => { state.filter.sort = sortSelect.value; renderLedger(); renderViews(); });
+  if (catSelect) catSelect.addEventListener('change', () => { state.filter.cat = catSelect.value; renderLedger(); renderViews(); });
+  if (sortSelect) sortSelect.addEventListener('change', () => { state.filter.sort = sortSelect.value; renderLedger(); renderViews(); });
 
-  $('donutSeg').addEventListener('click', e => {
+  if ($('donutSeg')) $('donutSeg').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
     state.donutType = b.dataset.t;
     $('donutSeg').querySelectorAll('button').forEach(x => x.classList.toggle('on', x === b));
     renderDonut(true); updateLegendActive();
   });
-  donut.c.addEventListener('mousemove', e => {
-    const r = donut.c.getBoundingClientRect();
-    const idx = donutHit(e.clientX - r.left, e.clientY - r.top);
-    if (idx !== donut.hover) { donut.hover = idx; drawDonut(donut.t); setDonutCenter(idx); }
-    donut.c.style.cursor = idx >= 0 ? 'pointer' : 'default';
-  });
-  donut.c.addEventListener('mouseleave', () => { donut.hover = -1; drawDonut(donut.t); setDonutCenter(-1); });
-  donut.c.addEventListener('click', e => {
-    const r = donut.c.getBoundingClientRect();
-    const idx = donutHit(e.clientX - r.left, e.clientY - r.top);
-    if (idx >= 0) toggleDonutFilter(donut.data[idx].cat.id);
-  });
-  legendEl.addEventListener('click', e => {
-    const li = e.target.closest('li[data-cat]'); if (li) toggleDonutFilter(li.dataset.cat);
-  });
-  legendEl.addEventListener('mouseover', e => {
-    const li = e.target.closest('li[data-cat]'); if (!li || !donut.data) return;
-    const idx = donut.data.findIndex(d => d.cat.id === li.dataset.cat);
-    if (idx >= 0 && idx !== donut.hover) { donut.hover = idx; drawDonut(donut.t); setDonutCenter(idx); }
-  });
-  legendEl.addEventListener('mouseleave', () => { donut.hover = -1; drawDonut(donut.t); setDonutCenter(-1); });
+  if (donut.c) {
+    donut.c.addEventListener('mousemove', e => {
+      const r = donut.c.getBoundingClientRect();
+      const idx = donutHit(e.clientX - r.left, e.clientY - r.top);
+      if (idx !== donut.hover) { donut.hover = idx; drawDonut(donut.t); setDonutCenter(idx); }
+      donut.c.style.cursor = idx >= 0 ? 'pointer' : 'default';
+    });
+    donut.c.addEventListener('mouseleave', () => { donut.hover = -1; drawDonut(donut.t); setDonutCenter(-1); });
+    donut.c.addEventListener('click', e => {
+      const r = donut.c.getBoundingClientRect();
+      const idx = donutHit(e.clientX - r.left, e.clientY - r.top);
+      if (idx >= 0) toggleDonutFilter(donut.data[idx].cat.id);
+    });
+  }
+  if (legendEl) {
+    legendEl.addEventListener('click', e => {
+      const li = e.target.closest('li[data-cat]'); if (li) toggleDonutFilter(li.dataset.cat);
+    });
+    legendEl.addEventListener('mouseover', e => {
+      const li = e.target.closest('li[data-cat]'); if (!li || !donut.data) return;
+      const idx = donut.data.findIndex(d => d.cat.id === li.dataset.cat);
+      if (idx >= 0 && idx !== donut.hover) { donut.hover = idx; drawDonut(donut.t); setDonutCenter(idx); }
+    });
+    legendEl.addEventListener('mouseleave', () => { donut.hover = -1; drawDonut(donut.t); setDonutCenter(-1); });
+  }
 
-  bars.c.addEventListener('mousemove', e => {
-    const r = bars.c.getBoundingClientRect();
-    const idx = barsHit(e.clientX - r.left);
-    if (idx !== bars.hover) { bars.hover = idx; drawBars(bars.t); idx >= 0 ? showBarsTip(idx) : barsTip.hidden = true; }
-    bars.c.style.cursor = idx >= 0 ? 'pointer' : 'default';
-  });
-  bars.c.addEventListener('mouseleave', () => { bars.hover = -1; drawBars(bars.t); barsTip.hidden = true; });
-  bars.c.addEventListener('click', e => {
-    const r = bars.c.getBoundingClientRect();
-    const idx = barsHit(e.clientX - r.left);
-    if (idx >= 0) { const mo = bars.months[idx]; state.y = mo.y; state.m = mo.m; state.allTime = false; renderAll(); }
-  });
+  if (bars.c) {
+    bars.c.addEventListener('mousemove', e => {
+      const r = bars.c.getBoundingClientRect();
+      const idx = barsHit(e.clientX - r.left);
+      if (idx !== bars.hover) { bars.hover = idx; drawBars(bars.t); idx >= 0 ? showBarsTip(idx) : barsTip.hidden = true; }
+      bars.c.style.cursor = idx >= 0 ? 'pointer' : 'default';
+    });
+    bars.c.addEventListener('mouseleave', () => { bars.hover = -1; drawBars(bars.t); barsTip.hidden = true; });
+    bars.c.addEventListener('click', e => {
+      const r = bars.c.getBoundingClientRect();
+      const idx = barsHit(e.clientX - r.left);
+      if (idx >= 0) { const mo = bars.months[idx]; state.y = mo.y; state.m = mo.m; state.allTime = false; renderAll(); }
+    });
+  }
 
-  txList.addEventListener('click', e => {
+  if (txList) txList.addEventListener('click', e => {
     if (e.target.matches('.row-check')) {
       const row = e.target.closest('.tx-row');
       e.target.checked ? state.selection.add(row.dataset.id) : state.selection.delete(row.dataset.id);
@@ -1155,14 +1228,14 @@ function bind() {
     if (edit) { openModal('edit', row.dataset.id); return; }
     openDrawer(row.dataset.id);
   });
-  selectAll.addEventListener('change', () => {
+  if (selectAll) selectAll.addEventListener('change', () => {
     const arr = visibleTx();
     if (selectAll.checked) arr.forEach(t => state.selection.add(t.id));
     else state.selection.clear();
     renderLedger();
   });
-  $('bulkDelete').addEventListener('click', () => removeTx([...state.selection]));
-  $('bulkClear').addEventListener('click', () => { state.selection.clear(); renderLedger(); });
+  if ($('bulkDelete')) $('bulkDelete').addEventListener('click', () => removeTx([...state.selection]));
+  if ($('bulkClear')) $('bulkClear').addEventListener('click', () => { state.selection.clear(); renderLedger(); });
 
   drawer.addEventListener('click', e => {
     const b = e.target.closest('[data-act]'); if (!b) return;
@@ -1200,61 +1273,63 @@ function bind() {
     d.addEventListener('close', updateLock);
   });
 
-  $('saveViewBtn').addEventListener('click', e => {
+  if ($('saveViewBtn')) $('saveViewBtn').addEventListener('click', e => {
     e.stopPropagation();
     viewNamePop.hidden = !viewNamePop.hidden;
     if (!viewNamePop.hidden) viewNameInput.focus();
   });
-  $('viewNameSave').addEventListener('click', saveView);
-  viewNameInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveView(); } });
-  viewsChips.addEventListener('click', e => {
-    const del = e.target.closest('[data-del]');
-    if (del) {
-      e.stopPropagation();
-      const idx = db.views.findIndex(v => v.id === del.dataset.del);
-      if (idx < 0) return;
-      const [v] = db.views.splice(idx, 1);
+  if ($('viewNameSave')) $('viewNameSave').addEventListener('click', saveView);
+  if (viewNameInput) viewNameInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); saveView(); } });
+  if (viewsChips) {
+    viewsChips.addEventListener('click', e => {
+      const del = e.target.closest('[data-del]');
+      if (del) {
+        e.stopPropagation();
+        const idx = db.views.findIndex(v => v.id === del.dataset.del);
+        if (idx < 0) return;
+        const [v] = db.views.splice(idx, 1);
+        save(); renderViews();
+        toast(`Вид «${v.name}» удалён`, {type: 'warn', action: {label: 'Отменить', fn: () => { db.views.splice(Math.min(idx, db.views.length), 0, v); save(); renderViews(); }}});
+        return;
+      }
+      const chip = e.target.closest('.view-chip'); if (!chip) return;
+      const v = db.views.find(x => x.id === chip.dataset.id); if (!v) return;
+      state.filter = {...v.f}; state.allTime = v.allTime;
+      renderAll();
+    });
+    viewsChips.addEventListener('dragstart', e => {
+      const chip = e.target.closest('.view-chip'); if (!chip) return;
+      dragViewId = chip.dataset.id;
+      e.dataTransfer.setData('text/plain', dragViewId);
+      e.dataTransfer.effectAllowed = 'move';
+      chip.classList.add('dragging');
+    });
+    viewsChips.addEventListener('dragover', e => {
+      e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+      const chip = e.target.closest('.view-chip');
+      viewsChips.querySelectorAll('.drop-hint').forEach(x => x.classList.remove('drop-hint'));
+      if (chip && chip.dataset.id !== dragViewId) chip.classList.add('drop-hint');
+    });
+    viewsChips.addEventListener('drop', e => {
+      e.preventDefault();
+      const chip = e.target.closest('.view-chip');
+      if (!chip || !dragViewId || chip.dataset.id === dragViewId) return;
+      const from = db.views.findIndex(v => v.id === dragViewId);
+      if (from < 0) return;
+      const [item] = db.views.splice(from, 1);
+      const to = db.views.findIndex(v => v.id === chip.dataset.id);
+      db.views.splice(to < 0 ? db.views.length : to, 0, item);
       save(); renderViews();
-      toast(`Вид «${v.name}» удалён`, {type: 'warn', action: {label: 'Отменить', fn: () => { db.views.splice(Math.min(idx, db.views.length), 0, v); save(); renderViews(); }}});
-      return;
-    }
-    const chip = e.target.closest('.view-chip'); if (!chip) return;
-    const v = db.views.find(x => x.id === chip.dataset.id); if (!v) return;
-    state.filter = {...v.f}; state.allTime = v.allTime;
-    renderAll();
-  });
-  viewsChips.addEventListener('dragstart', e => {
-    const chip = e.target.closest('.view-chip'); if (!chip) return;
-    dragViewId = chip.dataset.id;
-    e.dataTransfer.setData('text/plain', dragViewId);
-    e.dataTransfer.effectAllowed = 'move';
-    chip.classList.add('dragging');
-  });
-  viewsChips.addEventListener('dragover', e => {
-    e.preventDefault(); e.dataTransfer.dropEffect = 'move';
-    const chip = e.target.closest('.view-chip');
-    viewsChips.querySelectorAll('.drop-hint').forEach(x => x.classList.remove('drop-hint'));
-    if (chip && chip.dataset.id !== dragViewId) chip.classList.add('drop-hint');
-  });
-  viewsChips.addEventListener('drop', e => {
-    e.preventDefault();
-    const chip = e.target.closest('.view-chip');
-    if (!chip || !dragViewId || chip.dataset.id === dragViewId) return;
-    const from = db.views.findIndex(v => v.id === dragViewId);
-    if (from < 0) return;
-    const [item] = db.views.splice(from, 1);
-    const to = db.views.findIndex(v => v.id === chip.dataset.id);
-    db.views.splice(to < 0 ? db.views.length : to, 0, item);
-    save(); renderViews();
-  });
-  viewsChips.addEventListener('dragend', () => {
-    dragViewId = null;
-    viewsChips.querySelectorAll('.dragging,.drop-hint').forEach(x => x.classList.remove('dragging', 'drop-hint'));
-  });
+    });
+    viewsChips.addEventListener('dragend', () => {
+      dragViewId = null;
+      viewsChips.querySelectorAll('.dragging,.drop-hint').forEach(x => x.classList.remove('dragging', 'drop-hint'));
+    });
+  }
 
-  $('limitEditBtn').addEventListener('click', openLimitEdit);
-  $('limitSaveBtn').addEventListener('click', saveLimit);
-  limitInput.addEventListener('keydown', e => {
+  if ($('limitEditBtn')) $('limitEditBtn').addEventListener('click', openLimitEdit);
+  if ($('limitSaveBtn')) $('limitSaveBtn').addEventListener('click', saveLimit);
+  if (limitInput) limitInput.addEventListener('keydown', e => {
     if (e.key === 'Enter') { e.preventDefault(); saveLimit(); }
     if (e.key === 'Escape') { limitWrap.hidden = true; }
   });
@@ -1269,20 +1344,21 @@ function bind() {
     const tag = document.activeElement && document.activeElement.tagName;
     if (['INPUT', 'TEXTAREA', 'SELECT'].includes(tag)) return;
     if (e.code === 'KeyN' && !e.metaKey && !e.ctrlKey && !e.altKey) { e.preventDefault(); openModal('add'); }
-    else if (e.key === '/') { e.preventDefault(); searchInput.focus(); }
+    else if (e.key === '/' && searchInput) { e.preventDefault(); searchInput.focus(); }
   });
 
   let resizeTimer = 0;
   const redrawStatic = () => {
-    if (donut.data) { fitChart(donut); drawDonut(1); }
-    if (bars.months) { fitChart(bars); drawBars(1); }
-    drawSpark();
+    if (donut.c && donut.data) { fitChart(donut); drawDonut(1); }
+    if (bars.c && bars.months) { fitChart(bars); drawBars(1); }
+    if (sparkCh.c) drawSpark();
   };
   window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(redrawStatic, 130); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(redrawStatic);
 }
 
 function buildCatSelect() {
+  if (!catSelect) return;
   const grp = type => CATS.filter(c => c.type === type).map(c => `<option value="${c.id}">${c.icon} ${esc(c.name)}</option>`).join('');
   catSelect.innerHTML = `<option value="all">Все категории</option>
     <optgroup label="Расходы">${grp('expense')}</optgroup>

@@ -61,6 +61,11 @@ input,select{font:inherit;color:inherit}
   box-shadow:0 4px 18px rgba(52,211,153,.35)}
 .brand-name{font:700 17px var(--disp);letter-spacing:.3px}
 .brand-tag{font:600 10.5px var(--body);letter-spacing:1.6px;text-transform:uppercase;color:var(--faint)}
+.top-nav{display:flex;align-items:center;gap:4px;padding:3px;border-radius:12px;background:#0b1310;border:1px solid var(--line)}
+.nav-link{padding:6px 13px;border-radius:9px;font:700 13px var(--body);color:var(--faint);
+  text-decoration:none;border:1px solid transparent;transition:.18s;white-space:nowrap}
+.nav-link:hover{color:var(--muted)}
+.nav-link.active{color:var(--mint2);background:rgba(52,211,153,.13);border-color:rgba(52,211,153,.3)}
 .top-actions{display:flex;align-items:center;gap:8px}
 
 .btn{display:inline-flex;align-items:center;gap:7px;padding:9px 15px;border-radius:11px;
@@ -424,6 +429,10 @@ dialog[open] .dlg-card{animation:dlgIn .34s cubic-bezier(.2,.9,.25,1.15)}
   .brand-tag{display:none}
   .month-label{min-width:0}
   .tx-list{max-height:65vh}
+  .topbar{flex-wrap:wrap;height:auto;padding-top:10px;padding-bottom:10px;gap:8px}
+  .top-nav{order:3;width:100%;justify-content:center}
+  .nav-link{flex:1;text-align:center;padding:6px 8px;font-size:12.5px}
+  main{padding-top:calc(var(--topbar-h) + 64px)}
 }
 @media (max-width:560px){
   .btn-label{display:none}
@@ -450,6 +459,18 @@ dialog[open] .dlg-card{animation:dlgIn .34s cubic-bezier(.2,.9,.25,1.15)}
 @media (max-width:420px){
   #addBtn .btn-label{display:none}
   #addBtn{padding:9px 11px}
+}
+.recent-card{margin-top:18px}
+.recent-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}
+.recent-head h2{font:600 16px var(--disp);letter-spacing:.2px}
+.recent-link{display:inline-flex;align-items:center;gap:5px;font:700 13px var(--body);color:var(--mint2);
+  text-decoration:none;padding:6px 12px;border-radius:9px;border:1px solid rgba(52,211,153,.28);
+  background:rgba(52,211,153,.08);transition:.18s}
+.recent-link:hover{background:rgba(52,211,153,.16);border-color:rgba(52,211,153,.5)}
+.recent-list{max-height:none}
+.recent-list .tx-row{grid-template-columns:38px 1fr auto 28px}
+@media (max-width:560px){
+  .recent-list .tx-row{grid-template-columns:34px 1fr auto 26px}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}

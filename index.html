@@ -20,11 +20,16 @@
 </div>
 
 <header class="topbar">
-  <a class="brand" href="#top" aria-label="Баланс — на главную">
+  <a class="brand" href="index.html" aria-label="Баланс — на главную">
     <span class="brand-mark">U</span>
     <span class="brand-name">Баланс</span>
     <span class="brand-tag">учёт финансов</span>
   </a>
+  <nav class="top-nav" aria-label="Разделы">
+    <a class="nav-link active" href="index.html" aria-current="page">Главная</a>
+    <a class="nav-link" href="transactions.html">Транзакции</a>
+    <a class="nav-link" href="analytics.html">Аналитика</a>
+  </nav>
   <div class="top-actions">
     <div class="menu-wrap">
       <button id="currencyBtn" class="btn ghost" title="Валюта и курсы" aria-label="Валюта и курсы">
@@ -124,113 +129,21 @@
     </article>
   </section>
 
-  <section class="charts">
-    <article class="card donut-card reveal">
-      <header class="card-head">
-        <h2>Структура</h2>
-        <div class="seg small" id="donutSeg">
-          <button data-t="expense" class="on">Расходы</button>
-          <button data-t="income">Доходы</button>
-        </div>
-      </header>
-      <div class="donut-wrap">
-        <canvas id="donut"></canvas>
-        <div class="donut-center">
-          <span id="donutTotal">0 so'm</span>
-          <span id="donutLabel">расходы за месяц</span>
-        </div>
-      </div>
-      <ul id="legend" class="legend"></ul>
-    </article>
-    <article class="card bars-card reveal">
-      <header class="card-head">
-        <h2>Динамика · 6 месяцев</h2>
-        <div class="chart-keys">
-          <span class="key"><i class="dot mint"></i>Доходы</span>
-          <span class="key"><i class="dot coral"></i>Расходы</span>
-        </div>
-      </header>
-      <div class="bars-wrap">
-        <canvas id="bars"></canvas>
-        <div id="barsTip" class="chart-tip" hidden></div>
-      </div>
-      <p class="chart-hint">Нажмите на столбец, чтобы открыть месяц</p>
-    </article>
-  </section>
-
-  <section class="card ledger reveal" id="ledger">
-    <div class="ledger-head">
-      <h2>Операции <span id="txCount" class="count-badge">0</span></h2>
-      <div class="toolbar">
-        <label class="search">
-          <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
-          <input id="searchInput" type="text" placeholder="Поиск: заметка или категория ( / )" autocomplete="off" aria-label="Поиск операций">
-        </label>
-        <div class="seg" id="typeSeg">
-          <button data-type="all" class="on">Все</button>
-          <button data-type="income">Доходы</button>
-          <button data-type="expense">Расходы</button>
-        </div>
-        <select id="catSelect" class="select" aria-label="Фильтр по категории"></select>
-        <select id="sortSelect" class="select" aria-label="Сортировка">
-          <option value="date_desc">Сначала новые</option>
-          <option value="date_asc">Сначала старые</option>
-          <option value="amount_desc">Сумма: по убыванию</option>
-          <option value="amount_asc">Сумма: по возрастанию</option>
-        </select>
-      </div>
-      <div class="views-row">
-        <div id="viewsChips" class="views-chips" aria-label="Сохранённые виды"></div>
-        <button id="saveViewBtn" class="chip add-view">＋ Сохранить вид</button>
-        <div id="viewNamePop" class="view-pop" hidden>
-          <input id="viewNameInput" type="text" maxlength="24" placeholder="Название вида" aria-label="Название вида">
-          <button id="viewNameSave" class="mini-btn ok" aria-label="Сохранить вид">
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
-          </button>
-        </div>
-      </div>
-    </div>
-    <div id="bulkBar" class="bulk-bar" hidden>
-      <span class="bulk-info">Выбрано: <b id="bulkCount">0</b></span>
-      <div class="bulk-actions">
-        <button id="bulkDelete" class="btn danger sm">
-          <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><path d="m19 6-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
-          Удалить
-        </button>
-        <button id="bulkClear" class="btn ghost sm">Снять выделение</button>
-      </div>
-    </div>
-    <div class="list-head" id="listHead">
-      <label class="cb" title="Выбрать все">
-        <input type="checkbox" id="selectAll" aria-label="Выбрать все операции"><span></span>
-      </label>
-      <span class="lh-title">Операция</span>
-      <span class="lh-amt">Сумма</span>
-    </div>
-    <div id="txList" class="tx-list"></div>
-    <div id="emptyState" class="empty" hidden>
-      <svg viewBox="0 0 120 96" class="empty-art" aria-hidden="true">
-        <rect x="14" y="30" width="84" height="54" rx="12" fill="none" stroke="#2e4a3d" stroke-width="2.5"/>
-        <path d="M14 44h84" stroke="#2e4a3d" stroke-width="2.5"/>
-        <rect x="68" y="54" width="30" height="18" rx="6" fill="#14231c" stroke="#34d399" stroke-width="2.5"/>
-        <circle cx="83" cy="63" r="3" fill="#34d399"/>
-        <circle cx="34" cy="16" r="10" fill="none" stroke="#fbbf24" stroke-width="2.5"/>
-        <text x="34" y="20" text-anchor="middle" font-size="11" fill="#fbbf24" font-family="Arial">U</text>
-        <circle cx="58" cy="10" r="6" fill="none" stroke="#38bdf8" stroke-width="2"/>
-      </svg>
-      <p id="emptyText">Пока пусто</p>
+  <section class="card recent-card reveal">
+    <header class="recent-head">
+      <h2>Последние операции</h2>
+      <a class="recent-link" href="transactions.html">Все операции →</a>
+    </header>
+    <div id="recentList" class="tx-list recent-list"></div>
+    <div id="recentEmpty" class="empty" hidden>
+      <p>В этом периоде операций пока нет</p>
       <div class="empty-actions">
-        <button id="emptyAdd" class="btn primary">＋ Добавить операцию</button>
-        <button id="emptyReset" class="btn ghost" hidden>Сбросить фильтры</button>
+        <button id="recentEmptyAdd" class="btn primary">＋ Добавить операцию</button>
       </div>
     </div>
-    <footer class="ledger-foot" id="ledgerFoot">
-      <span id="footInfo">—</span>
-      <span id="footSum" class="mono">—</span>
-    </footer>
   </section>
   <footer class="page-foot">
-    Данные хранятся локально в вашем браузере · <kbd>N</kbd> новая операция · <kbd>/</kbd> поиск · <kbd>Esc</kbd> закрыть
+    Данные хранятся локально в вашем браузере · <kbd>N</kbd> новая операция · <kbd>Esc</kbd> закрыть
   </footer>
 </main>
 
